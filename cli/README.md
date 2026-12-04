@@ -157,26 +157,37 @@ When connected via `loccibox mcp start` or the HTTP transport, the following too
 
 ## Configuration
 
-Config is stored at `~/.loccibox/config.json`:
+Config is stored at `~/.locci/box/config.json`:
 
 ```json
 {
-  "defaultProfile": "default",
+  "default": "prod",
   "profiles": {
-    "default": {
+    "prod": {
       "apiUrl": "https://api-box.locci.cloud",
-      "apiKey": "lbk_live_..."
+      "apiKey": "locci_sk_live_..."
     }
   }
 }
 ```
 
-Environment variables override the config file:
+Environment variables override the default profile. Either can be set alone;
+the other comes from the profile:
 
 ```bash
 export LOCCIBOX_API_URL="https://api-box.locci.cloud"
-export LOCCIBOX_API_KEY="lbk_live_..."
+export LOCCIBOX_API_KEY="locci_sk_live_..."
+export LOCCIBOX_PROFILE="prod"   # use this profile instead of the default one
 ```
+
+The URL and key come from, first to last:
+
+1. `--api-url` and `--api-key` (`mcp start` and `mcp config`)
+2. `--profile <name>`: that saved profile as it is, whatever the environment says
+3. `LOCCIBOX_API_URL` and `LOCCIBOX_API_KEY`
+4. the profile named by `LOCCIBOX_PROFILE`, or the config's default profile
+
+With no config file, both variables are needed.
 
 ## HTTP MCP Transport
 

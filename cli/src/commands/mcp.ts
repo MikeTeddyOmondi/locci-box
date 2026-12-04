@@ -6,7 +6,7 @@ import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
-import { getProfile } from "../lib/config.js";
+import { getProfile, loadConfig } from "../lib/config.js";
 import { printError, printInfo } from "../lib/output.js";
 import { SUPPORTED_LANGUAGES } from "../types/index.js";
 
@@ -260,6 +260,15 @@ function printClientConfig(apiUrl: string, apiKey: string): void {
   console.log();
 }
 
+/** The profile to use; a --profile that isn't saved is an error, not a silent fallback. */
+function resolveProfile(name?: string) {
+  if (name && !loadConfig().profiles[name]) {
+    printError(`No profile named "${name}". Run 'loccibox init' to add it.`);
+    process.exit(1);
+  }
+  return getProfile(name);
+}
+
 // ── Command definition ────────────────────────────────────────────────────────
 
 export function createMcpCommand(): Command {
@@ -269,10 +278,11 @@ export function createMcpCommand(): Command {
   command
     .command("start")
     .description("Start the MCP server in stdio mode (for Claude Desktop / Cursor / other MCP clients)")
-    .option("--api-url <url>", "Locci Box API URL (overrides profile)")
-    .option("--api-key <key>", "API key (overrides profile)")
+    .option("--profile <name>", "Use a saved profile instead of the default one")
+    .option("--api-url <url>", "Locci Box API URL (overrides profile and LOCCIBOX_API_URL)")
+    .option("--api-key <key>", "API key (overrides profile and LOCCIBOX_API_KEY)")
     .action(async (opts) => {
-      const profile = getProfile();
+      const profile = resolveProfile(opts.profile);
       const apiUrl = opts.apiUrl ?? profile?.apiUrl ?? process.env.LOCCIBOX_API_URL;
       const apiKey = opts.apiKey ?? profile?.apiKey ?? process.env.LOCCIBOX_API_KEY;
 
@@ -291,10 +301,11 @@ export function createMcpCommand(): Command {
   command
     .command("config")
     .description("Print the MCP client config JSON for Claude Desktop / Cursor / etc.")
-    .option("--api-url <url>", "Locci Box API URL (overrides profile)")
-    .option("--api-key <key>", "API key (overrides profile)")
+    .option("--profile <name>", "Use a saved profile instead of the default one")
+    .option("--api-url <url>", "Locci Box API URL (overrides profile and LOCCIBOX_API_URL)")
+    .option("--api-key <key>", "API key (overrides profile and LOCCIBOX_API_KEY)")
     .action((opts) => {
-      const profile = getProfile();
+      const profile = resolveProfile(opts.profile);
       const apiUrl = opts.apiUrl ?? profile?.apiUrl ?? process.env.LOCCIBOX_API_URL ?? "http://localhost:5757";
       const apiKey = opts.apiKey ?? profile?.apiKey ?? process.env.LOCCIBOX_API_KEY ?? "<your-api-key>";
 

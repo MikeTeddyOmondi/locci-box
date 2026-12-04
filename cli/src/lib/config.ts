@@ -85,27 +85,33 @@ export function saveConfig(config: Config): void {
 }
 
 /**
- * Get a specific profile by name
- * Falls back to environment variables if profile doesn't exist
+ * The profile a command uses, in this order:
+ *
+ * 1. `--profile <name>`: that profile exactly as saved. Environment variables
+ *    don't change it, so an explicit choice always means what it says.
+ * 2. Otherwise LOCCIBOX_PROFILE, or the config's default profile, with
+ *    LOCCIBOX_API_URL and LOCCIBOX_API_KEY overriding its URL and key. Either
+ *    can be set alone; the other comes from the profile.
+ * 3. With no saved profile, both variables are needed, as before.
+ *
+ * A saved login (jwtToken) is kept only while the URL is the profile's own,
+ * since a token from one server means nothing to another.
  */
 export function getProfile(name?: string): Profile | null {
   const config = loadConfig();
-  const profileName = name || config.default;
+  const envUrl = process.env.LOCCIBOX_API_URL || undefined;
+  const envKey = process.env.LOCCIBOX_API_KEY || undefined;
 
-  // Try to get from config
-  if (config.profiles[profileName]) {
-    return config.profiles[profileName];
+  if (name && config.profiles[name]) {
+    return config.profiles[name];
   }
 
-  // Fallback to environment variables
-  const envUrl = process.env.LOCCIBOX_API_URL;
-  const envKey = process.env.LOCCIBOX_API_KEY;
-
-  if (envUrl && envKey) {
-    return {
-      apiUrl: envUrl,
-      apiKey: envKey,
-    };
+  const base = name ? undefined : config.profiles[process.env.LOCCIBOX_PROFILE || config.default];
+  const apiUrl = envUrl ?? base?.apiUrl;
+  const apiKey = envKey ?? base?.apiKey;
+  if (apiUrl && apiKey) {
+    const sameServer = !!base && apiUrl.replace(/\/$/, "") === base.apiUrl.replace(/\/$/, "");
+    return { ...(sameServer ? base : {}), apiUrl, apiKey };
   }
 
   return null;

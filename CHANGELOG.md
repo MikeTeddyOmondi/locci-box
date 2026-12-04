@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **CLI: environment variables override the default profile**: `LOCCIBOX_API_URL` and `LOCCIBOX_API_KEY` now replace the default profile's URL and key, each on its own, and `LOCCIBOX_PROFILE` picks the profile. Before, a saved profile always won and the variables were read only with no config at all, so the MCP config that `loccibox mcp config` prints (which passes them as `env`) silently used whatever profile was the default. `--profile <name>` still means that profile exactly. A login token is kept only while the URL is the profile's own, and `loccibox login` saves it only to that profile.
+- **CLI: `mcp start` and `mcp config` take `--profile`**; a profile that isn't saved is an error.
+
 ### Fixed
 
 - **CLI: readable API errors**: a response that is not JSON now says which server answered and the HTTP status, with a hint for Cloudflare 52x errors (the server behind it is down or its tunnel is not running) and gateway errors, instead of `JSON Parse error: Unrecognized token '<'`. A failed connection names the server and the cause, such as `ENOTFOUND`, instead of `fetch failed`.

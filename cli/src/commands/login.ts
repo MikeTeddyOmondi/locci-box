@@ -45,8 +45,10 @@ export function createLoginCommand(): Command {
         const result = await api.login(email, password);
 
         const config = loadConfig();
-        const profileName = opts.profile || config.default;
-        if (config.profiles[profileName]) {
+        const profileName = opts.profile || process.env.LOCCIBOX_PROFILE || config.default;
+        // Only keep the token on the profile it was issued for: LOCCIBOX_API_URL
+        // may have pointed this login at another server.
+        if (config.profiles[profileName]?.apiUrl.replace(/\/$/, "") === profile.apiUrl.replace(/\/$/, "")) {
           config.profiles[profileName].jwtToken = result.token;
           saveConfig(config);
         }

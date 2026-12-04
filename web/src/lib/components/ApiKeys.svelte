@@ -36,6 +36,8 @@
 	import { confirmDialog } from '$lib/confirm.svelte';
 	import { errMessage } from '$lib/utils';
 	import { getApiKeys, createApiKey, revokeApiKey } from '../../routes/keys.remote';
+	import { signOut } from '../../routes/auth.remote';
+	import { goto } from '$app/navigation';
 
 	const issuer = env.PUBLIC_OPENAUTH_ISSUER || 'http://localhost:8787';
 	const apiUrl = env.PUBLIC_LOCCI_BOX_API_URL || 'https://api-box.locci.cloud';
@@ -49,6 +51,14 @@
 	 */
 
 	const keysQuery = getApiKeys();
+
+	/** Locci Auth refused the session: the cure is a new one, as a manual re-login did. */
+	const sessionEnded = $derived((keysQuery.error as { status?: number } | undefined)?.status === 401);
+
+	async function signInAgain() {
+		await signOut();
+		goto(`/login?next=${encodeURIComponent('/keys')}`, { invalidateAll: true });
+	}
 
 	let creating = $state(false);
 	let busy = $state(false);
@@ -143,9 +153,16 @@
 	</CardHeader>
 	<CardContent class="space-y-4">
 		{#if keysQuery.error}
-			<p class="text-sm text-destructive">
-				{errMessage(keysQuery.error, 'Could not load your keys')}
-			</p>
+			<div class="flex flex-wrap items-center gap-3">
+				<p class="text-sm text-destructive">
+					{errMessage(keysQuery.error, 'Could not load your keys')}
+				</p>
+				{#if sessionEnded}
+					<Button size="sm" onclick={signInAgain}>Sign in again</Button>
+				{:else}
+					<Button size="sm" variant="outline" onclick={() => keysQuery.refresh()}>Retry</Button>
+				{/if}
+			</div>
 		{:else if keysQuery.current === undefined}
 			<Skeleton class="h-32 w-full" />
 		{:else if keysQuery.current.length === 0}

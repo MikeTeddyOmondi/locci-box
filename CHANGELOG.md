@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **CLI: readable API errors**: a response that is not JSON now says which server answered and the HTTP status, with a hint for Cloudflare 52x errors (the server behind it is down or its tunnel is not running) and gateway errors, instead of `JSON Parse error: Unrecognized token '<'`. A failed connection names the server and the cause, such as `ENOTFOUND`, instead of `fetch failed`.
+- **Console: the API keys page reaches Locci Auth the way sign-in does**: it went straight to the public issuer URL, skipping `LOCCI_AUTH_INTERNAL_ORIGIN`, and a single dropped connection failed the page with "Could not reach Locci Auth" until the user signed in again. Requests to the issuer now share one helper (`issuerFetch` in `web/src/lib/server/locci-auth.ts`) that follows the internal origin and retries a GET once when no answer came. The error names the cause (`ECONNREFUSED`, `ENOTFOUND`, ...) and offers Retry; a session Locci Auth refuses (401) says so and offers Sign in again, where before it showed as a 502 with the issuer's raw text.
 
 ## [1.5.0] - 2026-11-27
 

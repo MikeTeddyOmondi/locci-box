@@ -29,6 +29,35 @@ function reachable(url: string): string {
 	return internal && url.startsWith(issuer()) ? internal + url.slice(issuer().length) : url;
 }
 
+/** Why a request never got an answer: undici says only "fetch failed" and keeps the code in `cause`. */
+export function networkCause(err: unknown): string {
+	const cause = (err as { cause?: { code?: string; message?: string } })?.cause;
+	return cause?.code ?? cause?.message ?? (err instanceof Error ? err.message : String(err));
+}
+
+/**
+ * A request to the issuer at `path`, sent where `reachable` says. A request
+ * that never got an answer is tried once more when it is safe to repeat (GET,
+ * HEAD): a pooled connection the far end has dropped fails the first request
+ * on it and works on a new one. Throws AuthUnavailableError when there is
+ * still no answer.
+ */
+export async function issuerFetch(path: string, init: RequestInit = {}): Promise<Response> {
+	const url = reachable(`${issuer()}${path}`);
+	const method = (init.method ?? 'GET').toUpperCase();
+	const tries = method === 'GET' || method === 'HEAD' ? 2 : 1;
+	let last: unknown;
+	for (let i = 0; i < tries; i++) {
+		try {
+			return await fetch(url, init);
+		} catch (err) {
+			last = err;
+		}
+	}
+	console.error(`Locci Auth at ${new URL(url).origin} did not answer ${method} ${path}:`, last);
+	throw new AuthUnavailableError(last);
+}
+
 const internalFetch: typeof fetch = (input, init) =>
 	fetch(reachable(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url), init);
 

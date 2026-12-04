@@ -2,6 +2,19 @@ import type { Handle } from '@sveltejs/kit';
 import { json } from '@sveltejs/kit';
 import { AuthUnavailableError, exchangeApiKey, LOCCI_KEY_PREFIX, verifyAccessToken } from '$lib/server/locci-auth';
 import { ACCESS_COOKIE, clearTokens, REFRESH_COOKIE, saveTokens } from '$lib/server/session';
+import { setDefaultAutoSelectFamilyAttemptTimeout } from 'node:net';
+
+/**
+ * Node tries each of a host's addresses in turn ("Happy Eyeballs") and gives
+ * each 250 ms to connect. In production the container has no IPv6, so only the
+ * two IPv4 addresses of auth.locci.cloud can answer; they connect in about
+ * 10 ms, but one lost SYN is resent after a second, so a single dropped packet
+ * failed the whole request: `ETIMEDOUT` from internalConnectMultipleTimeout,
+ * with one error per address. Logged in bursts (24 between Nov 27 and Dec 3),
+ * shown as "Could not reach Locci Auth" on the API keys page. 2.5 s per address
+ * leaves room for a resend and still moves on from a dead one.
+ */
+setDefaultAutoSelectFamilyAttemptTimeout(2500);
 
 /**
  * Who is calling, for every request:

@@ -9,7 +9,7 @@ A B2B platform that lets businesses and AI agents run untrusted code safely insi
 | `src/` | Express API — sandbox execution, JWT + API-key auth, multi-tenancy, MCP |
 | `web/` | SvelteKit console: overview, code editor, playground, boxes, BOB, API keys, docs; signs in with Locci Auth |
 | `cli/` | `loccibox` CLI — compiled binary, API-key authenticated |
-| `.bob_sessions/` | Contains all the IBM Bob chat sessions |
+| `.bob/sessions/` | Contains all the IBM Bob chat sessions |
 
 ## Features
 

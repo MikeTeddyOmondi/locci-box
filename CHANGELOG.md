@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **CLI: readable API errors**: a response that is not JSON now says which server answered and the HTTP status, with a hint for Cloudflare 52x errors (the server behind it is down or its tunnel is not running) and gateway errors, instead of `JSON Parse error: Unrecognized token '<'`. A failed connection names the server and the cause, such as `ENOTFOUND`, instead of `fetch failed`.
+
 ## [1.5.0] - 2026-11-27
 
 ### Added

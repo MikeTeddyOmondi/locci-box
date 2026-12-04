@@ -23,6 +23,18 @@ export class LocciBoxAPI {
     this.baseUrl = baseUrl.replace(/\/$/, "");
   }
 
+  /** fetch, with a network failure reported against the server it was for. */
+  private async send(url: string, init: RequestInit): Promise<Response> {
+    try {
+      return await fetch(url, init);
+    } catch (error) {
+      // Node and Bun say only "fetch failed"; the cause has the code (ECONNREFUSED, ENOTFOUND).
+      const cause = error instanceof Error ? (error.cause as { code?: string; message?: string } | undefined) : undefined;
+      const why = cause?.code ?? cause?.message ?? (error instanceof Error ? error.message : String(error));
+      throw new Error(`Could not reach the Locci Box API at ${new URL(url).origin}: ${why}`);
+    }
+  }
+
   /**
    * Run code in a sandbox
    */
@@ -150,15 +162,17 @@ export class LocciBoxAPI {
     password: string,
   ): Promise<{ token: string; user: { id: string; email: string; role: string } }> {
     const url = `${this.baseUrl}/api/auth/login`;
-    const response = await fetch(url, {
+    const response = await this.send(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email, password }),
     });
-    const data = (await response.json()) as ApiResponse<{
-      token: string;
-      user: { id: string; email: string; role: string };
-    }>;
+    const data = await readJson<
+      ApiResponse<{
+        token: string;
+        user: { id: string; email: string; role: string };
+      }>
+    >(response, url);
     if (!response.ok || !data.success || !data.data) {
       throw new Error(data.error || "Login failed");
     }
@@ -215,12 +229,8 @@ export class LocciBoxAPI {
     };
 
     try {
-      const response = await fetch(url, {
-        ...options,
-        headers,
-      });
-
-      const data = (await response.json()) as ApiResponse<T>;
+      const response = await this.send(url, { ...options, headers });
+      const data = await readJson<ApiResponse<T>>(response, url);
 
       if (!response.ok) {
         this.handleError(response.status, data);
@@ -266,6 +276,31 @@ export class LocciBoxAPI {
       default:
         throw new Error(data.error || "Internal server error");
     }
+  }
+}
+
+/**
+ * The body of an API response as JSON. Anything else (a proxy's error page,
+ * a dev server's HTML) becomes an error naming the server and the HTTP status,
+ * instead of "JSON Parse error: Unrecognized token '<'".
+ */
+async function readJson<T>(response: Response, url: string): Promise<T> {
+  const text = await response.text();
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    const origin = new URL(url).origin;
+    const label = /^[\w '-]+$/.test(response.statusText) ? ` ${response.statusText}` : ""; // Cloudflare sends "<none>"
+    const status = `HTTP ${response.status}${label}`;
+    let hint = "";
+    if (response.status >= 520 && response.status <= 530) {
+      hint = " Cloudflare could not reach the server behind it: it is down or its tunnel is not running.";
+    } else if (response.status === 502 || response.status === 503 || response.status === 504) {
+      hint = " The server or a proxy in front of it is not responding.";
+    } else if (response.ok) {
+      hint = " Is this the Locci Box API URL, not the web console's?";
+    }
+    throw new Error(`The Locci Box API at ${origin} answered ${status} without JSON.${hint}`);
   }
 }
 

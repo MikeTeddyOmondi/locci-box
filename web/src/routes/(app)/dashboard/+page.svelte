@@ -9,8 +9,8 @@
 	import * as Table from '$lib/components/ui/table';
 	import { LANGUAGE_LABELS, type Language } from '$lib/types';
 	import { errMessage, formatDate } from '$lib/utils';
-	import { getBoxes } from '../../boxes.remote';
-	import { getActiveSandboxes, getStats, stopSandbox } from '../../sandbox.remote';
+	import { getBoxes, stopBox } from '../../boxes.remote';
+	import { getStats } from '../../sandbox.remote';
 
 	let { data } = $props();
 
@@ -19,8 +19,10 @@
 	 * `{#await}` would mint a new handle each render and miss refreshes.
 	 */
 	const statsQuery = getStats();
-	const activeQuery = getActiveSandboxes();
 	const boxesQuery = getBoxes();
+
+	/** The table shows the latest few; the language chart still counts every recent run. */
+	const RECENT_RUNS_SHOWN = 10;
 
 	const label = (language: string) => LANGUAGE_LABELS[language as Language] ?? language;
 	const ms = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)} s` : `${Math.round(n)} ms`);
@@ -37,12 +39,17 @@
 		return 'destructive';
 	}
 
+	let stopping = $state<string | null>(null);
+
 	async function stop(id: string) {
+		stopping = id;
 		try {
-			await stopSandbox(id);
-			toast.success('Sandbox stopped');
+			await stopBox(id);
+			toast.success('Box stopped. Its files are kept.');
 		} catch (err) {
-			toast.error(errMessage(err, 'Could not stop the sandbox'));
+			toast.error(errMessage(err, 'Could not stop the box'));
+		} finally {
+			stopping = null;
 		}
 	}
 </script>
@@ -99,8 +106,8 @@
 	<div class="grid gap-4 lg:grid-cols-3">
 		<Card.Root class="lg:col-span-2">
 			<Card.Header>
-				<Card.Title>Recent runs</Card.Title>
-				<Card.Description>The last runs of your code, newest first</Card.Description>
+				<Card.Title>Recent Scratch Runs</Card.Title>
+				<Card.Description>Your last {RECENT_RUNS_SHOWN} one-off runs, newest first</Card.Description>
 			</Card.Header>
 			<Card.Content>
 				{#await statsQuery}
@@ -123,7 +130,7 @@
 									</Table.Row>
 								</Table.Header>
 								<Table.Body>
-									{#each stats.recent_runs as run (run.sandbox_id)}
+									{#each stats.recent_runs.slice(0, RECENT_RUNS_SHOWN) as run (run.sandbox_id)}
 										<Table.Row>
 											<Table.Cell class="font-medium">{label(run.language)}</Table.Cell>
 											<Table.Cell><Badge variant={statusVariant(run.status)}>{run.status}</Badge></Table.Cell>
@@ -146,7 +153,7 @@
 			<Card.Root>
 				<Card.Header>
 					<Card.Title>Languages</Card.Title>
-					<Card.Description>Recent runs by language</Card.Description>
+					<Card.Description>Recent scratch runs by language</Card.Description>
 				</Card.Header>
 				<Card.Content>
 					{#await statsQuery then stats}
@@ -157,21 +164,40 @@
 
 			<Card.Root>
 				<Card.Header>
-					<Card.Title>Running now</Card.Title>
-					<Card.Description>Sandboxes still executing</Card.Description>
+					<Card.Title>Boxes Running Now</Card.Title>
+					<Card.Description>Agent boxes and Code projects that are up</Card.Description>
 				</Card.Header>
 				<Card.Content>
-					{#await activeQuery}
+					{#await boxesQuery}
 						<p class="text-sm text-muted-foreground">Loading...</p>
-					{:then active}
-						{#if active.length === 0}
-							<p class="text-sm text-muted-foreground">Nothing running.</p>
+					{:then boxes}
+						{@const running = boxes.filter((b) => b.status === 'running')}
+						{#if running.length === 0}
+							<p class="text-sm text-muted-foreground">
+								No boxes running. <a href="/boxes" class="underline">See all boxes</a>.
+							</p>
 						{:else}
 							<ul class="space-y-2">
-								{#each active as sb (sb.sandbox_id)}
+								{#each running as box (box.box_id)}
 									<li class="flex items-center justify-between gap-2 text-sm">
-										<span class="truncate font-mono" title={sb.sandbox_id}>{label(sb.language)}</span>
-										<Button size="sm" variant="outline" onclick={() => stop(sb.sandbox_id)}>Stop</Button>
+										<a
+											href={box.name ? `/code/${box.box_id}` : '/boxes'}
+											class="flex min-w-0 flex-col hover:underline"
+											title={box.box_id}
+										>
+											<span class="truncate font-medium">{box.name ?? box.box_id}</span>
+											<span class="truncate text-xs text-muted-foreground">
+												{box.language ? label(box.language) : 'Node'} · used {formatDate(box.last_used_at)}
+											</span>
+										</a>
+										<Button
+											size="sm"
+											variant="outline"
+											disabled={stopping === box.box_id}
+											onclick={() => stop(box.box_id)}
+										>
+											{stopping === box.box_id ? 'Stopping...' : 'Stop'}
+										</Button>
 									</li>
 								{/each}
 							</ul>

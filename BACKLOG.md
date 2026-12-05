@@ -94,6 +94,19 @@
 
 - [ ] **Sandbox allowlist — Ruby gems** — `rubygems.org` and `*.rubygems.org` not yet in the domain allowlist. Ruby sandboxes can run code but `gem install` will fail. Add when Ruby runtime usage warrants it.
 
+- [ ] **MCP HTTP transport: authenticate `/mcp` and fail closed**: The `POST /mcp` route on the main API has no auth middleware, so every MCP request works unauthenticated. Reproduced on a local instance built from current source with `MCP_HTTP_ENABLED=true`.
+  1. `GET /mcp` answers 405; `POST /mcp` accepts requests with no `Authorization` header.
+  2. `initialize` and `tools/list` return 200 with no auth and with a bogus bearer.
+  3. `tools/list` exposes all 10 tools, including `box_create`, `box_exec`, `box_read_file`, `box_write_file`, `box_stop` and `box_list`.
+  4. `tools/call box_list` with no auth and no `api_key` returns the server owner's boxes.
+  5. `tools/call run_sandbox` with no auth and no `api_key` executed code (`stdout: "probe-ok"`, exit 0).
+  6. The `Authorization` header is ignored; the key comes from `args.api_key ?? process.env.LOCCIBOX_API_KEY ?? env.ADMIN_API_KEY` (`src/mcp/tools.ts:17`).
+  7. Tool handlers call services directly, bypassing the `authenticate` and `rateLimiter.limit()` used on `/api/sandbox` and `/api/boxes`.
+  8. Malformed JSON returns 500, not 400 (`src/mcp/http.ts:31`).
+  9. `api-box.locci.cloud/mcp` is 404 today, so the hole is latent until `MCP_HTTP_ENABLED=true` is deployed.
+  10. The checked-in `dist/mcp/tools.js` has no `box_*` tools; a `dist` deploy ships the old surface until rebuilt.
+  - Fix: mount `/mcp` with `authenticate, rateLimiter.limit()`, pass the request's bearer into a per-request `createMCPServer(key)`, drop the `api_key` argument and the `ADMIN_API_KEY` fallback for HTTP, and answer 400 on bad JSON.
+
 - [x] **JuiceFS persistent workspaces — v1.5.0** — `JFS_ENABLED=true` + Redis + external
   S3/RustFS mounts a per-user `/workspace` volume backed by JuiceFS into every sandbox.
   Enables stateful agent sessions, output artifact persistence, and per-user storage
